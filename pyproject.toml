@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 
 [project.optional-dependencies]
 gym = ["gymnasium>=1.0,<2"]
-plot = ["matplotlib>=3.8,<4"]
+plot = ["matplotlib>=3.8,<4", "Pillow>=10.1"]
 
 [tool.setuptools]
 packages = ["celeste_lab"]

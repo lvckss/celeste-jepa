@@ -21,8 +21,10 @@ Using a deterministic platforming environment, we investigate whether prioritizi
 **Current status.** Experimental environment implemented. World model experiments in development.
 
 <p align="center">
-  <img src="assets/recovery.gif" width="760" alt="Two runs in the same room from different initial positions. Waiting four frames rescues the first run, while dashing immediately rescues the second.">
+  <img src="assets/recovery-demo.gif" width="900" alt="Two synchronized runs show a missed jump in the same room. Waiting four frames rescues the first start, while dashing immediately rescues the second. Alternate dashes hit the ceiling spikes.">
 </p>
+
+<p align="center"><em>A seven-pixel difference in starting position shifts the successful dash window from frames 4–6 to frames 0–3.</em></p>
 
 ## Research motivation
 
@@ -85,6 +87,7 @@ Use `python -m celeste_lab.viewer --scenario techo` to play manually. See [custo
 python -m celeste_lab.experiment --plot
 python -m experiments.geometry_diagnostic
 python -m experiments.animate_recovery
+python -m experiments.render_recovery_demo
 ```
 
 The first command reproduces the three reference scenes and exports plans and traces to `resultados/`. The diagnostic checks the height shortcut, then varies initial position, speed, subpixel residuals, jump timing and room geometry. It fits one fixed program per geometry at **x = 16 px** and evaluates it on contexts at **x = 23 px**.
@@ -96,6 +99,14 @@ The first command reproduces the three reference scenes and exports plans and tr
 | Spiked ceiling | 5 | 4–6 frames |
 
 In the same spiked-ceiling room, moving the initial position from 16 to 23 px changes the up-right window from **4–6** to **0–3** frames. Across 810 held-out starting conditions, the height rule recovered **137**, the fitted geometry rule **382**, and exhaustive enumeration found a successful program in **665**. These measurements are simulator and baseline results. The [v1 protocol](docs/protocol.md) fixes the 190-program menu and its relation to the historical 49-program pilot.
+
+<details>
+<summary>Coordinate plots of the four recovery trajectories</summary>
+
+<p align="center">
+  <img src="assets/recovery.gif" width="760" alt="Coordinate plots of immediate and delayed dashes for both starting positions.">
+</p>
+</details>
 
 ## Performance
 
