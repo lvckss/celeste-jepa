@@ -1,0 +1,31 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Fetch pinned Cppleste
+        run: |
+          git init .deps/Cppleste
+          git -C .deps/Cppleste fetch --depth=1 https://github.com/CelesteClassic/Cppleste.git 2c1b44c2cec93f6c862a3e30b2f47e9e931e6ec7
+          git -C .deps/Cppleste checkout --detach FETCH_HEAD
+      - name: Build and install
+        run: python -m pip install -e '.[gym]'
+      - name: Test physics, snapshots, and recovery
+        run: python -m unittest discover -s tests -v
