@@ -1,0 +1,8 @@
+.deps/
+.venv/
+build/
+*.egg-info/
+*.so
+__pycache__/
+resultados/
+replay.json

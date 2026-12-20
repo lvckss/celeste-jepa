@@ -1,0 +1,40 @@
+--- a/Carts/Celeste.cpp
++++ b/Carts/Celeste.cpp
+@@ -1,3 +1,4 @@
++#include <algorithm>
+ #include "Celeste.h"
+ using std::abs;
+ using std::min;
+@@ -452,6 +453,7 @@
+ void Celeste::spring::init() {
+     hide_for=0;
+     hide_in=0;
++    delay=0;
+ }
+ 
+ void Celeste::spring::update() {
+@@ -503,6 +505,7 @@
+ 
+ void Celeste::fall_floor::init() {
+     state = 0;
++    delay = 0;
+ }
+ 
+ void Celeste::fall_floor::update() {
+@@ -602,6 +605,7 @@
+ }
+ void Celeste::big_chest::init(){
+     state=0;
++    timer=0;
+     hitbox.w=16;
+ }
+ void Celeste::big_chest::draw(){
+@@ -700,7 +704,7 @@
+         // loading jank
+         if (lvl_id > 0) {
+             auto it = objects.begin();
+-            std::advance(it,n_objs-1);
++            std::advance(it, std::clamp(n_objs - 1, 0, static_cast<int>(objects.size())));
+             for (; it != objects.end(); it++) {
+                 auto &o = *it;
+                 o->move(o->spd.x, o->spd.y);

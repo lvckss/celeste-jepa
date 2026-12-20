@@ -1,0 +1,11 @@
+--- piloto.cpp
++++ piloto.cpp
+@@ -53,7 +53,7 @@
+                                 p.step();
+                                 auto *q = g.get_player();
+                                 bool dead = !q || g.delay_restart;
+-                                bool success = !dead && q->x+1 >= left && q->x+7 <= right &&
++                                bool success = !dead && q->x+7 > left && q->x+1 < right &&
+                                     q->y+8 == top && q->is_solid(0,1) && q->spd.y == 0;
+                                 bool done = success || dead || t == 69;
+                                 if (log) std::fprintf(log, "%d,%d\n", int(done), int(success));
