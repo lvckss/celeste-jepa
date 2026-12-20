@@ -1,4 +1,8 @@
-# Celeste Lab
+<p align="center">
+  <img src="assets/logo.png" width="160">
+</p>
+
+<h1 align="center">Celeste JEPA</h1>
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat&logo=cplusplus&logoColor=white)](native/bindings.cpp)
