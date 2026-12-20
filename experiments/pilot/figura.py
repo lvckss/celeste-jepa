@@ -35,4 +35,4 @@ for ax,(pid,delay,name,info,color) in zip(axs,cases):
     ax.text(0,-.22,info,transform=ax.transAxes,size=10,color='#192C3D')
     ax.text(1,-.22,'Llega' if seq[-1]['reward']=='1' else 'Falla',transform=ax.transAxes,size=10,color=color,weight='bold',ha='right')
 fig.text(.05,.052,"Cppleste   /   Hueco de 5 bloques, destino de 2 bloques situado 3 más arriba. Coordenadas en píxeles, eje vertical creciente hacia abajo.",fontsize=9,color='#546F80')
-fig.savefig(root/'trayectorias.png',dpi=150)
+fig.savefig(root.parent.parent/'assets'/'pilot-trajectories.png',dpi=150)

@@ -1,13 +1,14 @@
 import csv
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, is_dataclass, replace
 import gc
 import json
 from pathlib import Path
 import random
 import unittest
 
-from celeste_lab import Button as B, Env, Goal, Initial, Room, pit_room
+from celeste_lab import Button as B, Env, Goal, Initial, Room, pit_room, scenario
 from celeste_lab.experiment import DIRECTIONS, compare, recover
+from experiments.geometry_diagnostic import DIAGONAL, evaluate, fit_geometry_policy, geometry_cases, height_check
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -161,6 +162,20 @@ class InterfaceTests(unittest.TestCase):
         env.advance(actions)
         self.assertEqual(env.outcome, "goal")
 
+    def test_geometry_shortcut_and_disjoint_recovery_windows(self):
+        self.assertTrue(all(height_check(room) for _, _, room in geometry_cases()))
+        room = scenario("techo")
+        env = Env(room, max_frames=70)
+        early_start = evaluate(env, room.initial, 17)
+        late_start = evaluate(env, replace(room.initial, x=23), 17)
+        for case, expected in ((early_start, {4, 5, 6}), (late_start, {0, 1, 2, 3})):
+            self.assertIsNone(case.issue)
+            self.assertEqual({wait for wait, mask in case.wins if mask == DIAGONAL}, expected)
+        self.assertTrue(early_start.wins.isdisjoint(late_start.wins))
+        chosen = fit_geometry_policy([early_start])
+        self.assertIn(chosen, early_start.wins)
+        self.assertNotIn(chosen, late_start.wins)
+
     def test_pilot_recorded_transitions(self):
         rows = [["."]*16 for _ in range(16)]
         for y in range(11, 16):
@@ -170,7 +185,7 @@ class InterfaceTests(unittest.TestCase):
         room = Room.ascii(["".join(row) for row in rows], goal=Goal(80, 96, 64),
                           initial=Initial(16, 80, vx=1, grace=6))
         env = Env(room, max_frames=70)
-        with (ROOT / "Piloto_Celeste/datos/ejemplo.csv").open(newline="") as file:
+        with (ROOT / "experiments/pilot/datos/ejemplo.csv").open(newline="") as file:
             for row in csv.DictReader(file):
                 t = int(row["t"])
                 if t == 0:

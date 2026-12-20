@@ -13,7 +13,36 @@ DIRECTIONS = {
     "↓": B.DASH | B.DOWN, "↙": B.DASH | B.DOWN | B.LEFT, "↘": B.DASH | B.DOWN | B.RIGHT,
 }
 SCENARIOS = ("foso", "elevada", "techo")
-LATE_JUMP = bytes([B.RIGHT]*17 + [B.RIGHT | B.JUMP])
+DEFAULT_JUMP_FRAME = 17
+DEFAULT_MAX_WAIT = 20
+DEFAULT_HORIZON = 70
+
+
+def late_jump_inputs(jump_frame):
+    return bytes([B.RIGHT]*jump_frame + [B.RIGHT | B.JUMP])
+
+
+LATE_JUMP = late_jump_inputs(DEFAULT_JUMP_FRAME)
+
+
+def recovery_menu(max_wait=DEFAULT_MAX_WAIT):
+    """Ordered pairs of wait and one-frame dash input."""
+    return [(wait, label, mask) for wait in range(max_wait + 1)
+            for label, mask in DIRECTIONS.items()]
+
+
+def recovery_state_issue(state):
+    """Return a reason to exclude a state before branching, or None."""
+    if state["done"]:
+        return "prefix_" + state["outcome"]
+    p = state["player"]
+    if not p:
+        return "no_player"
+    if state["has_dashed"] or p["dashes"] == 0:
+        return "no_unused_dash"
+    if p["on_ground"] or p["grace"] != 0 or p["vy"] <= 0:
+        return "not_falling_outside_coyote_time"
+    return None
 
 
 @dataclass
@@ -50,13 +79,11 @@ def compare(env, snapshot, programs):
         env.restore(current)
 
 
-def recover(name, max_wait=20, horizon=70):
+def recover(name, max_wait=DEFAULT_MAX_WAIT, horizon=DEFAULT_HORIZON, *, jump_frame=DEFAULT_JUMP_FRAME):
     env = Env(name, max_frames=horizon)
-    env.advance(LATE_JUMP)
-    state = env.state()
-    p = state["player"]
-    if env.done or not p or state["has_dashed"] or not (p["grace"] == 0 and p["vy"] > 0 and p["dashes"] > 0):
-        raise RuntimeError("El prefijo debe terminar cayendo, fuera del coyote time y con dash")
+    env.advance(late_jump_inputs(jump_frame))
+    if issue := recovery_state_issue(env.state()):
+        raise RuntimeError(f"Ineligible recovery state: {issue}")
     start = env.save()
 
     def run(wait, direction, mask):
@@ -78,10 +105,9 @@ def recover(name, max_wait=20, horizon=70):
     if baseline.outcome != "death":
         raise RuntimeError("La trayectoria de control debe acabar en muerte")
     trials = [baseline]
-    for wait in range(max_wait + 1):
-        for label, mask in DIRECTIONS.items():
-            env.restore(start)
-            trials.append(run(wait, label, mask))
+    for wait, label, mask in recovery_menu(max_wait):
+        env.restore(start)
+        trials.append(run(wait, label, mask))
     env.restore(start)
     return env, trials
 
@@ -97,7 +123,7 @@ def write_csv(out, trials):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=(*SCENARIOS, "todos"), default="todos")
-    parser.add_argument("--max-wait", type=int, default=20)
+    parser.add_argument("--max-wait", type=int, default=DEFAULT_MAX_WAIT)
     parser.add_argument("--out", type=Path, default=Path("resultados"))
     parser.add_argument("--plot", action="store_true", help="Exportar una figura PNG con Matplotlib")
     parser.add_argument("--view", action="store_true", help="Abrir el visor con todas las trayectorias")

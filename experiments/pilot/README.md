@@ -1,5 +1,7 @@
 # Cuándo se puede corregir un salto
 
+Piloto histórico. Su menú de 49 planes está documentado en el [protocolo original](../../docs/pilot-protocol.es.md). El [protocolo actual](../../docs/protocol.md) define el menú para los experimentos siguientes.
+
 Piloto exploratorio del 15 de diciembre de 2026. Se midió el simulador. El experimento de aprendizaje está pendiente. Las maniobras son programas de botones generados por enumeración y los rescates se calculan a posteriori.
 
 ## Reproducir el análisis
@@ -62,7 +64,7 @@ Cada porcentaje global de control pondera igual cada plan nominal que llega. Los
 
 La regla de retraso satura en el último instante permitido y conserva el plan sin dash. La orden constante se eligió sobre los propios datos para diagnosticar atajos. En una evaluación predictiva debe elegirse en entrenamiento. El techo utiliza el simulador para conocer todos los resultados. Ninguno de esos dos diagnósticos es rendimiento aprendido.
 
-![Trayectorias medidas](trayectorias.png)
+![Trayectorias medidas](../../assets/pilot-trajectories.png)
 
 En este ejemplo, con apoyo completo y salto en 10 funcionan los dashes diagonales en 34 y 35. Con salto en 11 solo funciona el diagonal en 12. Con apoyo parcial el plan de 34 también funciona tras el retraso. La definición de recompensa decide qué se considera un error. En el conjunto de dos bloques, el porcentaje de fallos con alguna solución pasa del 86,17 % al 86,75 % con el criterio parcial. Cambia también el conjunto de planes nominales válidos.
 

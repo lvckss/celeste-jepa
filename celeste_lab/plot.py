@@ -5,6 +5,19 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Polygon, Rectangle
 
 
+def draw_terrain(ax, env):
+    for y, row in enumerate(env.tiles):
+        for x, tile in enumerate(row):
+            if env.tile_flags[tile] & 1:
+                ax.add_patch(Rectangle((8*x, 8*y), 8, 8, facecolor="#e2e8ee", edgecolor="none"))
+            if tile in (17, 27):
+                edge, tip = (8, 4) if tile == 17 else (0, 4)
+                ax.add_patch(Polygon([(8*x, 8*y+edge), (8*x+4, 8*y+tip), (8*x+8, 8*y+edge)],
+                                     facecolor="#ce685b", edgecolor="none"))
+    goal = env.room.goal
+    ax.hlines(goal.y, goal.left, goal.right, color="#12614d", linewidth=2)
+
+
 def plot_recoveries(path, env, trials):
     baseline = trials[0]
     diagonal = [t for t in trials if t.direction == "↗" and t.dash_frame is not None]
@@ -16,16 +29,7 @@ def plot_recoveries(path, env, trials):
     fig = Figure(figsize=(7.1, 5.3), layout="constrained")
     FigureCanvasAgg(fig)
     ax = fig.add_subplot()
-    for y, row in enumerate(env.tiles):
-        for x, tile in enumerate(row):
-            if env.tile_flags[tile] & 1:
-                ax.add_patch(Rectangle((8*x, 8*y), 8, 8, facecolor="#e2e8ee", edgecolor="none"))
-            if tile in (17, 27):
-                edge, tip = (8, 4) if tile == 17 else (0, 4)
-                ax.add_patch(Polygon([(8*x, 8*y+edge), (8*x+4, 8*y+tip), (8*x+8, 8*y+edge)],
-                                     facecolor="#ce685b", edgecolor="none"))
-    goal = env.room.goal
-    ax.hlines(goal.y, goal.left, goal.right, color="#12614d", linewidth=2)
+    draw_terrain(ax, env)
     for t, color in zip(selected, ("#555969", "#a93a59", "#096c8d")):
         points = [(p["x"]+4, p["y"]+5.5) for s in t.path if (p := s["player"])]
         px, py = zip(*points)

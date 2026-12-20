@@ -1,4 +1,6 @@
-# Experimento propuesto
+# Protocolo histórico del piloto
+
+Esta propuesta documenta el diseño original asociado al [piloto](../experiments/pilot/README.md). Para el menú y las reglas de evaluación de los experimentos siguientes, consulta el [protocolo actual](protocol.md).
 
 ## Pregunta y contraste principal
 
