@@ -1,10 +1,10 @@
 # Celeste Lab
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white)](native/bindings.cpp)
-[![Motor Cppleste](https://img.shields.io/badge/Motor-Cppleste-8B5CF6?style=flat-square&logo=github&logoColor=white)](https://github.com/CelesteClassic/Cppleste)
-[![Gymnasium opcional](https://img.shields.io/badge/API-Gymnasium-008875?style=flat-square)](celeste_lab/gym_env.py)
-[![Linux y WSL](https://img.shields.io/badge/Linux-WSL-D49328?style=flat-square&logo=linux&logoColor=white)](#instalación)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat&logo=cplusplus&logoColor=white)](native/bindings.cpp)
+[![Motor Cppleste](https://img.shields.io/badge/Motor-Cppleste-8B5CF6?style=flat&logo=github&logoColor=white)](https://github.com/CelesteClassic/Cppleste)
+[![Gymnasium opcional](https://img.shields.io/badge/API-Gymnasium-008875?style=flat)](celeste_lab/gym_env.py)
+[![Linux y WSL](https://img.shields.io/badge/Linux-WSL-D49328?style=flat&logo=linux&logoColor=white)](#instalación)
 
 Entorno de paso discreto para comparar futuros desde un mismo estado de Cppleste. Cada máscara de botones se aplica a un fotograma. La física sigue en C++ y el simulador funciona sin reloj ni pantalla.
 
