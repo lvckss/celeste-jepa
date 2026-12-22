@@ -1,269 +1,242 @@
-"""Render the README animation from the exact roof-room rollouts."""
+"""Render three up-right dash timings from the same missed jump in the roof room."""
 
 import argparse
-from dataclasses import dataclass, replace
 from functools import lru_cache
+import math
 from pathlib import Path
 import random
 
-from PIL import Image, ImageColor, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from celeste_lab import Env, scenario
 from celeste_lab.experiment import DEFAULT_HORIZON, LATE_JUMP, recover
 
-BACKGROUND = "#120a28"
-PANEL = "#1a1234"
-BORDER = "#393255"
-TEXT = "#f4efff"
-MUTED = "#b5accd"
-CYAN = "#35ebdb"
-PINK = "#fe819b"
-GOLD = "#ffca81"
-SCALE = 3
-OFFSET = (8, -49)
-SCENE_SIZE = (144, 84)
-SIZE = (932, 470)
+WAITS = (0, 5, 9)
+SIZE = (1200, 484)
+REVEAL = 36  # The late dash has already peaked below the ledge by this point.
+BACKGROUND, TEXT, MUTED = "#100e24", "#f7f5ff", "#bbb7d6"
+CYAN, PINK, GOLD = "#5df3d7", "#ff789c", "#ffd77d"
+SPRITE = ("..wwww..", ".wccccw.", "wckkkkkc", "wckwwkwk",
+          "cckkkkkc", ".bccccb.", ".ck..kc.", "kkk..kkk")
+COLORS = {"w": TEXT, "c": CYAN, "k": "#0b102b", "b": "#4782af"}
 
 
-@dataclass
-class Panel:
-    start_x: int
-    env: Env
-    prefix: list
-    branches: dict
-    impact_tile: tuple[int, int]
-
-
-def sample(start_x):
-    base = scenario("techo")
-    room = replace(base, initial=replace(base.initial, x=start_x))
+def sample():
+    room = scenario("techo")
     env, trials = recover(room)
-    branches = {t.wait: t for t in trials if t.direction == "↗" and t.wait in (0, 4)}
-    prefix_env = Env(room, max_frames=DEFAULT_HORIZON)
-    prefix = [prefix_env.state()] + [prefix_env.step(mask) for mask in LATE_JUMP]
-    assert prefix[-1] == env.state()
+    up_right = {t.wait: t for t in trials if t.direction == "↗"}
+    window = {wait for wait, trial in up_right.items() if trial.valid}
+    outcomes = tuple(up_right[w].outcome for w in WAITS)
+    if window != {4, 5, 6} or outcomes != ("death", "goal", "timeout"):
+        raise ValueError("The reference rollouts changed. Review the demo and README labels.")
 
-    # Find the spike involved by replaying the failed dash with one ceiling tile removed.
-    failed = next(t for t in branches.values() if t.outcome == "death")
-    impacts = []
-    for index, tile in enumerate(room.tiles):
-        if tile != 27:  # Down-facing spike.
-            continue
-        alternate = list(room.tiles)
-        alternate[index] = 0
-        prefix_env.reset(room=replace(room, tiles=tuple(alternate)))
-        prefix_env.advance((LATE_JUMP + failed.actions)[:failed.frame])
-        if prefix_env.outcome != "death":
-            impacts.append((index % 16, index // 16))
-    impact_tile, = impacts
-    return Panel(start_x, env, prefix, branches, impact_tile)
+    runner = Env(room, max_frames=DEFAULT_HORIZON)
+    prefix = [runner.state()] + [runner.step(action) for action in LATE_JUMP]
+    if prefix[-1] != env.state():
+        raise ValueError("The approach must end at the shared recovery state.")
 
-
-def scene_xy(x, y):
-    return int(x + OFFSET[0]), int(y + OFFSET[1])
+    # Frame zero is the snapshot. Keep the final live pose for the impact marker.
+    tracks = {}
+    for wait in WAITS:
+        path = prefix[:-1] + up_right[wait].path
+        tracks[wait] = {
+            t: (p["x"] - 8, p["y"] - 56)
+            for t, state in enumerate(path, start=-env.frame)
+            if (p := state["player"]) is not None
+        }
+    return tracks, window, env.tiles
 
 
-def pixel_box(draw, x, y, w, h, color):
-    draw.rectangle((x, y, x + w - 1, y + h - 1), fill=color)
-
-
-def spikes(draw, x, y, upward, flash=False):
-    colors = ("#e05a88", "#ffa0aa") if not flash else (PINK, "#fff0db")
-    for start in (0, 4):
-        for row, width in enumerate((4, 3, 1)):
-            at = y + 7 - row if upward else y + row
-            pixel_box(draw, x + start + (4-width)//2, at, width, 1, colors[int(row > 0)])
-
-
-def terrain(env):
-    scene = Image.new("RGB", SCENE_SIZE, "#160e31")
-    draw = ImageDraw.Draw(scene)
-    rng = random.Random(18)
-    for _ in range(55):
-        x, y = rng.randrange(144), rng.randrange(84)
-        draw.point((x, y), fill=rng.choice(("#362747", "#494066", "#63547e")))
-    draw.polygon(((0, 48), (22, 23), (36, 39), (64, 18), (94, 43), (116, 22), (144, 40),
-                  (144, 84), (0, 84)), fill="#211840")
-    draw.polygon(((0, 65), (14, 58), (30, 66), (52, 48), (83, 64), (111, 44), (144, 62),
-                  (144, 84), (0, 84)), fill="#2a2150")
-    for j, row in enumerate(env.tiles):
-        for i, tile in enumerate(row):
-            x, y = scene_xy(8*i, 8*j)
-            if tile in (17, 27):
-                spikes(draw, x, y, upward=tile == 17)
-            if not env.tile_flags[tile] & 1:
+def terrain(tiles):
+    """Pixel art for the 96 × 72 crop at (8, 56) of the reference room."""
+    rng = random.Random(22)
+    world = Image.new('RGB', (96, 72), '#181538')
+    draw = ImageDraw.Draw(world)
+    for j in range(72):
+        draw.line((0, j, 95, j), fill=(24 + j // 2, 20 + j // 3, 56 + j))
+    for j in range(68):
+        x, y = (rng.randrange(96), rng.randrange(49))
+        draw.point((x, y), rng.choice(['#554a88', '#514b85', '#7773a2']))
+    for x, y in [(15, 10), (84, 18), (41, 26), (51, 6)]:
+        draw.line((x, y - 1, x, y + 1), '#8979b3')
+        draw.line((x - 1, y, x + 1, y), '#8979b3')
+        draw.point((x, y), '#f4edff')
+    for x, y, w in [(0, 19, 21), (23, 12, 17), (39, 21, 17), (63, 25, 26), (90, 13, 22)]:
+        draw.polygon([(x - w, y + 26), (x, y), (x + w, y + 26)], fill='#393362')
+        draw.polygon([(x, y), (x + w, y + 26), (x + 3, y + 17), (x + 5, y + 18), (x - 2, y + 5)], fill='#2b2756')
+        draw.polygon([(x, y), (x + 4, y + 5), (x + 1, y + 4), (x, y + 6), (x - 1, y + 4), (x - 4, y + 6)], fill='#69609b')
+    for x, y in [(0, 35), (22, 26), (48, 38), (80, 29), (95, 31)]:
+        draw.polygon([(x - 26, y + 26), (x, y), (x + 26, y + 26)], fill='#28254d')
+    for x in range(32, 64):
+        height = rng.randrange(4, 18)
+        draw.line((x, 71, x, 71 - height), '#201d41')
+    for x in range(0, 96, 8):
+        for y in range(0, 72, 8):
+            if tiles[(y + 56) // 8][(x + 8) // 8] != 32:
                 continue
-            tone = ("#333259", "#363961", "#303451")[(i + 2*j) % 3]
-            pixel_box(draw, x, y, 8, 8, tone)
-            pixel_box(draw, x, y+7, 8, 1, "#272745")
-            pixel_box(draw, x+7, y+1, 1, 6, "#292843")
-            pixel_box(draw, x+1+i%3, y+2+j%3, 3, 1, "#43466d")
-            if j and not env.tile_flags[env.tiles[j-1][i]] & 1:
-                pixel_box(draw, x, y, 8, 1, "#8582ae")
-                pixel_box(draw, x, y+1, 8, 1, "#595983")
-    goal = env.room.goal
-    x, y = scene_xy(goal.left, goal.y)
-    pixel_box(draw, x, y, goal.right-goal.left, 1, "#50c4ba")
-    pixel_box(draw, x+6, y-12, 1, 12, "#72bec5")
-    draw.polygon(((x+7, y-12), (x+13, y-12), (x+10, y-9), (x+7, y-9)), fill=CYAN)
-    return scene
+            tone = rng.choice(['#383456', '#353254', '#3b375e'])
+            draw.rectangle((x, y, x + 7, y + 7), '#231f41')
+            draw.rectangle((x, y, x + 6, y + 6), tone)
+            draw.line((x, y, x + 6, y), '#4c476f')
+            draw.line((x, y, x, y + 5), '#4a426a')
+            k = rng.randrange(1, 5)
+            draw.line((x + k, y + 3, x + k + 1, y + 3), '#534a72')
+            if y == 32:
+                draw.line((x, 32, x + 7, 32), CYAN if x >= 64 else '#c2b9f1')
+                draw.line((x, 33, x + 7, 33), '#33797d' if x >= 64 else '#746997')
+                draw.line((x + 1, 34, x + 3, 34), '#33797d' if x >= 64 else '#746997')
+    for x in range(48, 72, 4):
+        draw.polygon([(x, 16), (x + 3, 16), (x + 1, 19)], PINK)
+        draw.line((x, 16, x + 1, 18), '#ffbdc4')
+    for x in range(32, 64, 4):
+        draw.polygon([(x, 71), (x + 3, 71), (x + 1, 67)], PINK)
+        draw.line((x, 71, x + 1, 68), '#ffbdc4')
+    draw.line((84, 18, 84, 31), '#bbb5dc')
+    draw.polygon([(85, 18), (92, 18), (90, 20), (92, 23), (85, 23)], CYAN)
+    draw.line((85, 23, 92, 23), '#34b9af')
+    draw.point((84, 17), TEXT)
+    return world
 
 
-def actor(draw, state, color, ghost=False):
-    p = state["player"]
-    x, y = scene_xy(p["x"], p["y"])
-    if ghost:
-        draw.rectangle((x, y+1, x+6, y+7), outline=color)
-        pixel_box(draw, x+3, y+2, 3, 1, color)
-        return
-    palette = {"o": "#08091c", "a": color, "h": "#e4ffff", "v": "#173451",
-               "b": "#496b91", "s": "#273552"}
-    sprite = ("..ooo..", ".oahho.", "oaaavvo", "oaaavvo", ".oabao.", ".obsso.", ".oo.oo.")
-    for dy, row in enumerate(sprite):
-        for dx, k in enumerate(row):
-            if k != ".":
-                draw.point((x+dx, y+1+dy), fill=palette[k])
+def draw_actor(draw, x, y, dashing):
+    if dashing:
+        draw.line((x-3, y+6, x-6, y+9), CYAN)
+        draw.line((x-1, y+9, x-3, y+11), CYAN)
+    for dy, row in enumerate(SPRITE):
+        for dx, key in enumerate(row):
+            if key != ".":
+                draw.point((x+dx, y+dy), COLORS[key])
 
 
-def center(state):
-    p = state["player"]
-    return scene_xy(p["x"]+3, p["y"]+5)
+def draw_impact(draw, x, y, age):
+    distance = min(10, 3 + 2*age)
+    for j in range(8):
+        angle = j * math.pi / 4
+        u = round(x+4 + distance*math.cos(angle))
+        v = round(y+4 + distance*math.sin(angle))
+        draw.rectangle((u, v, u+1, v+1), (PINK, "#ffb4a1")[j % 2])
+    for shift, color in [(1, BACKGROUND), (0, PINK)]:
+        for sign in (-1, 1):
+            draw.line((x+4-3*sign, y+1+shift, x+4+3*sign, y+7+shift), color, 2)
 
 
-def tint(color, alpha):
-    return (*ImageColor.getrgb(color), alpha)
+def scene(world, track, t, wait):
+    image = world.copy()
+    draw = ImageDraw.Draw(image)
+    last = min(t, max(track))
+    x, y = track[last]
+    for j in range(1, last+1):
+        a, b = track[j-1]
+        c, d = track[j]
+        draw.line((a+3, b+5, c+3, d+5), "#4cb4b7" if j > wait else "#c7b8ee")
 
-
-def dash_marker(draw, x, y, age, color):
-    # The marker is anchored to the pose at the dash input, before the next movement.
-    radius = 4 + min(age, 3)
-    draw.rectangle((x-radius, y-radius, x+radius, y+radius), outline=tint(color, 240-28*age))
-    draw.line((x+3, y-3, x+9, y-9), fill=tint(color, 255), width=1)
-    draw.line((x+5, y-9, x+9, y-9, x+9, y-5), fill=tint(color, 255), width=1)
-
-
-def scene_frame(panel, backdrop, absolute, phase):
-    scene = backdrop.copy()
-    draw = ImageDraw.Draw(scene)
-    fork = panel.env.frame
-    if phase != "branches":
-        actor(draw, panel.prefix[absolute], CYAN)
-        if phase in ("jump", "decision"):
-            x, y = center(panel.prefix[absolute])
-            color = GOLD if phase == "jump" else CYAN
-            for ox, oy in ((-6, -7), (6, -7), (-6, 5), (6, 5)):
-                draw.point((x+ox, y+oy), fill=color)
-        return scene
-
-    overlay = Image.new("RGBA", SCENE_SIZE)
-    overlay_draw = ImageDraw.Draw(overlay)
-    # Draw the unsuccessful branch first so the solid agent stays identifiable.
-    for trial in sorted(panel.branches.values(), key=lambda t: t.valid):
-        color = CYAN if trial.valid else PINK
-        i = min(absolute - fork, len(trial.path)-1)
-        poses = [s for s in trial.path[:i+1] if s["player"]]
-        points = [center(s) for s in poses]
-        if len(points) > 1:
-            overlay_draw.line(points, fill=tint(color, 160 if trial.valid else 102), width=1)
-        state = trial.path[i]
-        if state["player"]:
-            actor(overlay_draw, state, tint(color, 145) if not trial.valid else color, ghost=not trial.valid)
-        if trial.dash_frame is not None and 0 <= absolute - trial.dash_frame <= 5:
-            event_state = trial.path[trial.dash_frame - fork]
-            dash_marker(overlay_draw, *center(event_state), absolute - trial.dash_frame, color)
-        if state["outcome"] == "death":
-            tx, ty = panel.impact_tile
-            x, y = scene_xy(tx*8, ty*8)
-            spikes(overlay_draw, x, y, upward=False, flash=True)
-            overlay_draw.line((x+1, y-1, x+6, y-1), fill=tint(PINK, 215))
-            if absolute - trial.frame <= 5:
-                for dx, dy in ((0, 5), (2, 7), (7, 5), (9, 3), (6, 9), (-1, 8)):
-                    overlay_draw.point((x+dx, y+dy), fill="#ffe5dd")
-    return Image.alpha_composite(scene.convert("RGBA"), overlay).convert("RGB")
+    dashing = t > 0 and 0 <= t - wait < 6
+    if t >= wait and t > 0:
+        u, v = track[wait]
+        u, v = u+3, v+5
+        draw.rectangle((u-1, v-1, u+1, v+1), GOLD)
+        if dashing:
+            draw.line((u+4, v-4, u+10, v-10), GOLD)
+            draw.line((u+6, v-10, u+10, v-10, u+10, v-6), GOLD)
+    if wait == 0 and t > last:
+        draw_impact(draw, x, y, t-last-1)
+    else:
+        draw_actor(draw, x, y, dashing)
+    return image.resize((384, 288), Image.Resampling.NEAREST)
 
 
 @lru_cache(maxsize=None)
-def font(size):
-    return ImageFont.load_default(size=size)
+def font(path, size):
+    if path:
+        return ImageFont.truetype(str(path), size)
+    try:
+        return ImageFont.truetype("SpaceGrotesk_700Bold.ttf", size)
+    except OSError:
+        return ImageFont.load_default(size=size)
 
 
-def status_mark(draw, x, y, passed, color):
-    if passed:
-        draw.line((x, y+5, x+4, y+9, x+12, y), fill=color, width=3)
+def status(draw, cx, t, wait, track, font_path):
+    if t < 0:
+        return
+    end = {0: max(track)+1, 5: max(track), 9: REVEAL}[wait]
+    face = font(font_path, 23)
+    if t >= end:
+        label = {0: "Too early", 5: "Landed", 9: "Too late"}[wait]
+        x = int(cx - face.getlength(label)/2 - 14)
+        color = CYAN if wait == 5 else PINK
+        if wait == 5:
+            draw.line((x-7, 373, x-2, 378, x+8, 367), color, 4)
+        else:
+            for sign in (-1, 1):
+                draw.line((x-6, 373-6*sign, x+6, 373+6*sign), color, 4)
+        cx += 13
+    elif t == 0:
+        label, color = "Jump missed", GOLD
+    elif t < wait:
+        label, color = "Waiting", MUTED
+    elif t - wait < 6:
+        label, color = "Dashing", GOLD
     else:
-        draw.line((x+1, y+1, x+10, y+10), fill=color, width=3)
-        draw.line((x+10, y+1, x+1, y+10), fill=color, width=3)
+        label, color = "In flight", MUTED
+    draw.text((cx, 372), label, font=face, anchor="mm", fill=color)
 
 
-PHASES = {
-    "run": ("APPROACH", "Both agents run right. Their starting positions differ by 7 px."),
-    "jump": ("LATE JUMP", "Jump is pressed after the agents have left the ledge."),
-    "decision": ("RECOVERY DECISION", "Dash up-right now or wait four frames?"),
-    "branches": ("DASH COMPARISON", "Solid agent: successful branch. Pink outline: alternate dash."),
-}
+def paint(t, tracks, window, world, font_path):
+    frame = Image.new("RGB", SIZE, BACKGROUND)
+    draw = ImageDraw.Draw(frame)
+
+    def text(x, y, label, color=TEXT, size=24):
+        draw.text((x, y), label, font=font(font_path, size), anchor="mm", fill=color)
+
+    for i, wait in enumerate(WAITS):
+        left = 12 + 396*i
+        cx = left + 192
+        text(cx, 30, f"Wait {wait} frames" if wait else "Dash now", size=26)
+        frame.paste(scene(world, tracks[wait], t, wait), (left, 57))
+        status(draw, cx, t, wait, tracks[wait], font_path)
+
+    draw.line((14, 399, 1186, 399), "#353052", 2)
+    if t < 0:
+        text(600, 439, "One missed jump. Three ways to time the same dash.", size=25)
+    elif t == 0:
+        text(600, 439, "When should the agent dash up and right?", GOLD)
+    elif t < REVEAL:
+        unit = "frame" if t == 1 else "frames"
+        text(600, 439, f"{t} {unit} after the missed jump", MUTED)
+    else:
+        text(285, 439, "Successful dash window")
+        for n in range(11):
+            x = 490 + 46*n
+            draw.rounded_rectangle((x-20, 420, x+20, 460), 6, CYAN if n in window else "#292543")
+            text(x, 439, str(n), BACKGROUND if n in window else MUTED, 21)
+        text(1050, 439, "frames", MUTED, 22)
+    return frame
 
 
-def paint(panels, backdrops, absolute, phase):
-    img = Image.new("RGB", SIZE, BACKGROUND)
-    draw = ImageDraw.Draw(img)
-    width, _ = SIZE
-    tag, message = PHASES[phase]
-    draw.text((20, 15), "Recovering a late jump", fill=TEXT, font=font(26))
-    draw.text((width-20, 20), f"SIM FRAME {absolute:02}", fill=MUTED, font=font(14), anchor="ra")
-    accent = GOLD if phase == "jump" else CYAN
-    draw.text((20, 52), tag, fill=accent, font=font(14))
-    draw.text((189, 50), message, fill=TEXT, font=font(16))
+def render(path, font_path=None):
+    tracks, window, tiles = sample()
+    world = terrain(tiles)
+    start, stop = -len(LATE_JUMP), DEFAULT_HORIZON - len(LATE_JUMP)
+    times = range(start, stop+1)
+    frames = [paint(t, tracks, window, world, font_path) for t in times]
+    pauses = {start: 420, 0: 850, 5: 190, 9: 190, stop: 1900}
+    durations = [pauses.get(t, 50 if t < 0 else 90 if t < 25 else 40) for t in times]
 
-    for column, (panel, backdrop) in enumerate(zip(panels, backdrops)):
-        left = 16 + column*456
-        draw.rounded_rectangle((left, 82, left+443, 450), radius=8, fill=PANEL, outline=BORDER, width=1)
-        draw.text((left+13, 94), f"Start x = {panel.start_x} px", fill=TEXT, font=font(19))
-        if phase == "branches":
-            relative = absolute - panel.env.frame
-            draw.text((left+429, 98), f"+{relative} frames", fill=MUTED, font=font(14), anchor="ra")
-        scene = scene_frame(panel, backdrop, absolute, phase)
-        img.paste(scene.resize((SCENE_SIZE[0]*SCALE, SCENE_SIZE[1]*SCALE), Image.Resampling.NEAREST),
-                  (left+6, 125))
-
-        for row, wait in enumerate((0, 4)):
-            trial = panel.branches[wait]
-            y = 390 + row*28
-            ended = phase == "branches" and absolute >= trial.frame
-            fired = phase == "branches" and trial.dash_frame is not None and absolute >= trial.dash_frame
-            color = (CYAN if trial.valid else PINK) if fired else MUTED
-            draw.text((left+13, y), "Dash now" if wait == 0 else "Wait 4 frames", fill=color, font=font(16))
-            if ended:
-                status_mark(draw, left+301, y+3, trial.valid, color)
-                result = "Lands" if trial.valid else "Ceiling hit"
-                draw.text((left+322, y), result, fill=color, font=font(16))
-            elif fired:
-                dash_age = absolute - trial.dash_frame
-                draw.text((left+322, y), "Dash input" if dash_age <= 5 else "In flight", fill=color, font=font(16))
-    return img
-
-
-def render(path):
-    panels = [sample(x) for x in (16, 23)]
-    backdrops = [terrain(p.env) for p in panels]
-    fork = panels[0].env.frame
-    end = max(t.frame for p in panels for t in p.branches.values())
-    timing = [(t, "run", 500 if t == 0 else 52 if t < 12 else 85) for t in range(fork)]
-    timing += [(fork, "jump", 610), (fork, "decision", 720)]
-    timing += [(t, "branches", 1750 if t == end else 110) for t in range(fork, end+1)]
-    frames = [paint(panels, backdrops, t, phase) for t, phase, _ in timing]
-    # A shared palette keeps unchanged pixels identical across frames for GIF delta compression.
-    samples = (0, fork, fork+1, fork+2, (fork+2+len(frames))//2, len(frames)-1)
-    colors = Image.new("RGB", (SIZE[0], SIZE[1]*len(samples)))
-    for row, i in enumerate(samples):
-        colors.paste(frames[i], (0, row*SIZE[1]))
-    palette = colors.quantize(colors=160)
-    frames = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+    # Sample the action, status and result colors for one shared GIF palette.
+    samples = (start, 0, 5, 12, 26, REVEAL)
+    palette = Image.new("RGB", (SIZE[0], SIZE[1]*len(samples)))
+    for row, t in enumerate(samples):
+        palette.paste(frames[t-start], (0, row*SIZE[1]))
+    palette = palette.quantize(colors=240)
+    frames = [im.quantize(palette=palette, dither=Image.Dither.NONE) for im in frames]
     path.parent.mkdir(parents=True, exist_ok=True)
-    frames[0].save(path, save_all=True, append_images=frames[1:],
-                   duration=[ms for _, _, ms in timing], loop=0, disposal=1, optimize=True)
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=durations,
+                   loop=0, disposal=1, optimize=False)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=Path("assets/recovery-demo.gif"))
-    render(parser.parse_args().out)
+    parser.add_argument("--font", type=Path, help="Optional path to Space Grotesk Bold")
+    args = parser.parse_args()
+    render(args.out, args.font)

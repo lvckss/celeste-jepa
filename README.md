@@ -21,10 +21,10 @@ Using a deterministic platforming environment, we investigate whether prioritizi
 **Current status.** Experimental environment implemented. World model experiments in development.
 
 <p align="center">
-  <img src="assets/recovery-demo.gif" width="900" alt="Two synchronized runs show a missed jump in the same room. Waiting four frames rescues the first start, while dashing immediately rescues the second. Alternate dashes hit the ceiling spikes.">
+  <img src="assets/recovery-demo.gif" width="900" alt="Three up-right dashes after the same missed jump. Dashing immediately hits the ceiling spikes, waiting 5 frames lands on the platform, and waiting 9 frames falls short.">
 </p>
 
-<p align="center"><em>A seven-pixel difference in starting position shifts the successful dash window from frames 4–6 to frames 0–3.</em></p>
+<p align="center"><em>Same state. Same dash. The agent lands only if it waits 4, 5 or 6 frames.</em></p>
 
 ## Research motivation
 
@@ -64,7 +64,7 @@ Install with `python -m pip install -e '.[gym,plot]'` for Gymnasium and plots. S
 
 ## Quick start
 
-Compare an immediate up-right dash with the same input four frames later.
+Reproduce the three up-right dashes shown above.
 
 ```python
 from celeste_lab import Button as B, Env
@@ -73,10 +73,10 @@ env = Env("techo", max_frames=70)
 env.advance(bytes([B.RIGHT] * 17 + [B.RIGHT | B.JUMP]))
 saved = env.save()
 
-for wait in (0, 4):
+for wait in (0, 5, 9):
     env.restore(saved)
     env.advance(bytes([B.RIGHT] * wait + [B.RIGHT | B.UP | B.DASH] + [B.RIGHT] * 51))
-    print(wait, env.outcome)  # 0 death, 4 goal
+    print(wait, env.outcome)  # 0 death, 5 goal, 9 timeout
 ```
 
 Use `python -m celeste_lab.viewer --scenario techo` to play manually. See [custom rooms and observations](docs/environment.md) for parametrized geometry and alternative model inputs.
@@ -89,6 +89,8 @@ python -m experiments.geometry_diagnostic
 python -m experiments.animate_recovery
 python -m experiments.render_recovery_demo
 ```
+
+The last command renders the README animation from simulator trajectories. Pass `--font /path/to/SpaceGrotesk_700Bold.ttf` to match the lettering in the published GIF. By default it uses the bundled Pillow font if Space Grotesk Bold is unavailable.
 
 The first command reproduces the three reference scenes and exports plans and traces to `resultados/`. The diagnostic checks the height shortcut, then varies initial position, speed, subpixel residuals, jump timing and room geometry. It fits one fixed program per geometry at **x = 16 px** and evaluates it on contexts at **x = 23 px**.
 
